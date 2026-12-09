@@ -1,0 +1,38 @@
+# CAMBIOS_EVA4.md
+## Resumen Ejecutivo del Salto Tecnológico (Eva 3 → Eva 4)
+
+El proyecto evolucionó de una aplicación Django tradicional acoplada a templates (Eva 3) a una **arquitectura desacoplada** moderna (Eva 4). La funcionalidad de la tienda base se mantuvo intacta, pero se introdujo un API RESTful (`/api/v0/`) protegido por JWT. Esto permite que el Frontend React (SPA en `http://localhost:5173/`) consuma los datos mediante llamadas HTTP, eliminando la dependencia de las plantillas Django para la interfaz de usuario.
+
+## Tabla Comparativa (Evaluación 3 vs. Evaluación 4)
+
+| Aspecto | Evaluación 3 | Evaluación 4 (Actual) |
+|---|---|---|
+| **Arquitectura** | Acoplada a templates (Django Views) | Desacoplada (API REST + React SPA) |
+| **Autenticación** | Sesiones Django/Login web propio | JWT (SimpleJWT) con tokens Bearer. |
+| **Exposición de datos/API** | Vistas basadas en plantillas, lógica interna. | API estructurada bajo `/api/v0/` usando DRF Routers. |
+| **Validaciones y Serialización** | Validaciones a nivel de Forms/Models. | Validación estricta en `serializers.py`; incluye validación de precio/stock. |
+| **Frontend** | Templates Django (HTML) | React SPA (`http://localhost:5173/`) que consume la API. |
+| **Manejo de errores HTTP** | Redirecciones y mensajes de Django. | Uso explícito de códigos HTTP (200, 201, 401, 403, 404) en las vistas de API. |
+| **CORS/Seguridad** | Configuración básica. | CORS configurado para `localhost:5173` y `localhost:3000`. |
+| **Scripts de instalación e inicio** | Scripts simples (solo backend). | Scripts robustos (`instalar.bat`, `iniciar.bat`) que gestionan venv, MySQL, dependencias frontend (fnm) y levantan ambos servicios en ventanas separadas. |
+
+## Inventario de Archivos Nuevos y Modificados (Eva 4)
+*   `musicpro/settings.py`: Implementa JWT, CORS, paginación por defecto, cache local y `CONN_MAX_AGE`.
+*   `api/__init__.py`, `api/apps.py`, `api/serializers.py`, `api/views_v0.py`, `api/urls_v0.py`: Implementa toda la lógica API RESTful (endpoints, serialización, permisos).
+*   `requirements.txt`: Añade `djangorestframework`, `djangorestframework-simplejwt`, `django-cors-headers`.
+*   `instalar.bat`: Script robusto que incluye chequeo de Python y dependencia del frontend (`package.json`).
+*   `iniciar.bat`: Script orquestador que lanza simultáneamente Backend (Django) y Frontend (React), manejando la carga de Node/npm vía `fnm`.
+*   `README.md`: Documentación actualizada con credenciales, URLs API y arquitectura moderna.
+
+## Endpoints Vigentes (`/api/v0/`)
+| Método HTTP | Ruta | Permiso Requerido | Descripción |
+|---|---|---|---|
+| POST | `/auth/login/` | Ninguno | Obtiene tokens JWT (access/refresh). |
+| POST | `/auth/refresh/` | Ninguno | Renueva el token de acceso. |
+| GET | `/auth/me/` | Autenticado | Retorna datos del usuario autenticado. |
+| GET | `/categorias/` | Ninguno | Lista todas las categorías para React (paginado). |
+| GET, POST | `/productos/` | Autenticado | Listado y creación de productos (paginado). |
+| GET, PUT, PATCH, DELETE | `/productos/<id>/` | Autenticado + **Staff** | CRUD completo. Solo Staff puede modificar/eliminar (HTTP 403 si no es staff). |
+
+## Estado de Integración Externa (`/api/v1/`)
+*   **Pendiente:** No existe ninguna ruta definida bajo `/api/v1/` en `musicpro/urls.py`. La API actual solo opera bajo `/api/v0/`.
