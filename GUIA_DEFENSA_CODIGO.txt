@@ -1,0 +1,37 @@
+# GUIA_DEFENSA_CODIGO.md
+
+### 1. Resumen Ejecutivo (Eva 3 → Eva 4)
+El proyecto evolucionó de un monolito integrado en Eva 3 a una arquitectura desacoplada y modular. Se mantuvieron las vistas clásicas (`/api/v0/`) y los modelos originales intactos, mientras se implementaron dos capas nuevas: la API externa como proveedor (`/api/v1/` para lógica interna) y el rol consumidor (`/api/v1/integracion/`), utilizando `requests` para interactuar con el sistema del compañero (puerto 8001). Esta separación asegura que la integración externa no rompa la funcionalidad core existente.
+
+### 2. Mapa de Archivos Cambiados y Qué Hace Cada Parte
+| Archivo | Rol en Eva 4 | Clases / Funciones clave | Qué resuelve |
+| :--- | :--- | :--- | :--- |
+| `musicpro/settings.py` | Configuración Central | `PARTNER_API_*` (usando `os.getenv`) | Define credenciales y timeouts para la conexión externa, permitiendo sobreescritura por entorno. |
+| `api/models.py` | Modelo de Integración | `OperacionExterna` | Almacena el registro transaccional de operaciones con sistemas externos. |
+| `api/urls_v0.py` | API Interna (Proveedor) | Router DRF, `ProductViewSet`, `UserMeViewSet` | Expone la lógica interna del negocio (`/api/v0/`) sin cambios en su contrato. |
+| `api/views_v0.py` | Lógica API Interna | `OperacionExternaListCreateView` (método `post`) | Implementa la lógica de negocio core: actualización atómica de stock y persistencia local (`201 Created`). |
+| `api/v1_serializers.py` | Serialización V1 | `OperacionExternaInputSerializer`, `ProductoSerializerV1` | Define los contratos de datos para las API internas y externas. |
+| `api/v1_urls.py` | Rutas API Externa | `PartnerProductListView`, `PartnerOperacionesView`, etc. | Mapea los nuevos endpoints consumidores (`/integracion/*`) sin afectar rutas existentes. |
+| `api/v1_views.py` | Lógica Consumidora | `PartnerProductListView` (método `get`), `PartnerOperacionesView` (métodos `get`/`post`) | Contiene la lógica de llamada al partner y maneja los códigos HTTP 503/502 controlados. |
+| `api/partner_client.py` | Cliente Externo | `obtener_token_partner()`, `crear_operacion_partner()` | Implementación limpia del consumo con `requests`; encapsula la lógica de conexión y maneja excepciones (`PartnerClientError`). |
+
+### 3. Seguridad, Autenticación JWT y Control de Permisos (Rúbrica)
+*   **Configuración:** En `settings.py`, se usa `REST_FRAMEWORK` para forzar `JWTAuthentication` y `IsAuthenticated`. `CORS_ALLOW_ALL_ORIGINS = True` permite el acceso frontend (`http://localhost:5173`).
+*   **401 vs 403:** **401 Unauthorized** ocurre si no se envía o es inválido el token JWT (ej. en cualquier endpoint protegido). **403 Forbidden** ocurre cuando el usuario está autenticado, pero carece de permiso específico (`is_staff=False`), como al intentar `POST /api/v1/operaciones/` o su equivalente consumidor.
+*   **Permisos:** Endpoints `login`/`refresh` son `AllowAny`. La lógica interna (`/api/v1/operaciones/`) requiere `IsAuthenticated` + **`IsAdminUser()`**. Los endpoints consumidores (`/integracion/*`) requieren solo `IsAuthenticated`, pero la escritura (`POST /integracion/operaciones/`) valida explícitamente el rol `is_staff=True` antes de proceder.
+
+### 4. Integridad de Datos y Transacciones (Rol Proveedor `/api/v1/`)
+El proceso en `POST /api/v1/operaciones/` garantiza la atomicidad:
+1.  **Validación:** El `OperacionExternaInputSerializer` asegura que `cantidad > 0`, el tipo es válido y el `producto_id` existe.
+2.  **Atomicidad:** Se utiliza `with transaction.atomic():`. Si cualquier paso falla, toda la operación se revierte.
+3.  **Concurrencia:** El uso de `Product.objects.select_for_update()` asegura un bloqueo exclusivo en el registro del producto durante la lectura y modificación (`stock_anterior = producto.stock`). Esto previene condiciones de carrera donde dos peticiones leen stock antes de que uno actualice, resultando en stock negativo.
+4.  **Trazabilidad:** El modelo `OperacionExterna` registra `folio`, `sistema_origen`, `referencia_externa`, y los valores exactos `stock_anterior` y `stock_actual`, junto con el usuario que lo creó (`creado_por`).
+
+### 5. Conexión Consumidora (Rol Integrador `/api/v1/integracion/`)
+La conexión se encapsula en `api/partner_client.py`. Se usa `requests` y las variables de entorno definidas en `settings.py`. El manejo de errores es crucial: se captura `ConnectionError` y `Timeout`, empaquetándolos en `PartnerClientError`. En la vista (`api/v1_views.py`), esto se traduce a HTTP **503 Service Unavailable** (conexión fallida) o **502 Bad Gateway** (error HTTP devuelto por el partner, ej: 400).
+
+### 6. Pruebas de Defensa
+*   Verificar en `settings.py` la existencia y uso de variables de entorno (`os.getenv`).
+*   Demostrar que `/api/v1/operaciones/` requiere `is_staff=True` (Prueba: usuario cliente1 no puede POST).
+*   Demostrar el control de fallos: Detener puerto 8001 y validar HTTP **503**.
+*   Verificar la trazabilidad en MySQL: Una operación exitosa debe actualizar el stock local Y crear un registro en `OperacionExterna`.

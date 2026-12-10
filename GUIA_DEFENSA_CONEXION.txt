@@ -1,0 +1,27 @@
+# GUIA_DEFENSA_CONEXION.md
+
+## 1. Mapa de Puertos y Bases de Datos
+*   **Nuestro Backend (Music Pro):** `http://127.0.0.1:8000` (BD MySQL: `musicpro`).
+*   **Nuestro Frontend (React/Vite):** `http://localhost:5173`.
+*   **Backend Compañero (Sucursal/Rodrigo):** `http://127.0.0.1:8001` (BD MySQL: `musicpro_db`).
+
+## 2. Credenciales y Variables de Conexión
+*   **Usuario staff local para login JWT:** `admin` / `admin123` (definidos en `create_users.py`).
+*   **Variables en `settings.py`:** `PARTNER_API_URL`, `PARTNER_API_USER`, `PARTNER_API_PASS`, `PARTNER_API_TIMEOUT`. (Valores por defecto: `http://127.0.0.1:8001/api/v1`, `admin_sucursal`, `admin123`).
+*   **Sobreescritura de URL:** En CMD/PowerShell, usar variable de entorno antes del inicio del servidor: `set PARTNER_API_URL=http://<IP_COMPANERO>:8001/api/v1` (o `$env:PARTNER_API_URL`).
+
+## 3. Orden de Encendido (Paso a Paso en el Laboratorio)
+1.  **BDs:** Prender MySQL y verificar existencia de `musicpro` y `musicpro_db`.
+2.  **Compañero:** Levantar backend del compañero en puerto `8001` (`python manage.py runserver 8001`). Asegurar superusuario `admin_sucursal`/`admin123` y al menos 1 producto activo con stock >= 5.
+3.  **Nosotros:** Levantar nuestro backend en puerto `8000` (`python manage.py runserver 8000`).
+4.  **Frontend:** Levantar frontend en `musicpro-frontend` (`npm run dev`).
+
+## 4. Comandos de Prueba en Vivo (PowerShell listos para copiar y pegar)
+*   **Login JWT:** `POST http://127.0.0.1:8000/api/v1/auth/login/` (con credenciales admin_sucursal).
+*   **Consulta catálogo externo:** `GET /api/v1/integracion/productos/?sku=STR-000000`
+*   **Consulta stock crítico externo:** `GET /api/v1/integracion/stock-critico/`
+*   **Registro de operación (reserva de 1 unidad):** `POST /api/v1/integracion/operaciones/` (Body JSON con `producto_id`, `tipo: "reserva"`, `cantidad: 1`). Verificar HTTP `201` y descuento de stock en MySQL.
+*   **Prueba de fallo controlado:** Detener puerto `8001` y repetir `GET /api/v1/integracion/*` -> verificar HTTP `503`.
+
+## 5. Nota de Conexión Inversa (Rodrigo -> Nosotros)
+Si Rodrigo consume nuestra API desde su servidor (`:8001`), su configuración debe apuntar a `http://127.0.0.1:8000/api/v1` usando credenciales locales de prueba (`bodega1`/`bodega123`).

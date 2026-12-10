@@ -98,6 +98,7 @@ CACHES = {
 
 LANGUAGE_CODE = 'es-cl'
 TIME_ZONE = 'America/Santiago'
+
 USE_I18N = True
 USE_TZ = True
 
@@ -148,3 +149,9 @@ SIMPLE_JWT = {
 }
 
 TAILWIND_APP_NAME = 'theme'
+
+# Configuración API Partner (Sucursal/Rodrigo) - Puerto 8001
+PARTNER_API_URL = os.getenv("PARTNER_API_URL", "http://127.0.0.1:8001/api/v1").rstrip("/")
+PARTNER_API_USER = os.getenv("PARTNER_API_USER", "admin_sucursal")
+PARTNER_API_PASS = os.getenv("PARTNER_API_PASS", "admin123")
+PARTNER_API_TIMEOUT = int(os.getenv("PARTNER_API_TIMEOUT", "5"))

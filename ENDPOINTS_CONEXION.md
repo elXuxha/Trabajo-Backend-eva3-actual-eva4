@@ -24,6 +24,24 @@ Documentación de la **API externa `/api/v1/`** para integración entre sistemas
 | `POST` | `/api/v1/operaciones/` | JWT + **Staff** | Registra una `reserva` o `reposicion` en MySQL y actualiza stock de forma atómica (`201 Created`). |
 | `GET` | `/api/v1/operaciones/` | JWT Autenticado | Lista operaciones externas persistidas. Filtros: `?sistema_origen=` y `?folio=`. |
 
+### Endpoints `/api/v1/integracion/` (Consumo desde Partner - Sucursal/Rodrigo)
+
+| Método | Ruta | Permiso Requerido | Descripción |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/integracion/productos/` | JWT Autenticado | Lista productos del partner (Sucursal). Filtro opcional: `?sku=`. |
+| `GET` | `/api/v1/integracion/stock-critico/` | JWT Autenticado | Lista productos con stock crítico del partner. |
+| `GET` | `/api/v1/integracion/operaciones/` | JWT Autenticado | Lista operaciones del partner. Filtro opcional: `?sistema_origen=`. |
+| `POST` | `/api/v1/integracion/operaciones/` | JWT + **Staff** | Crea reserva/reposición en el partner (puerto 8001). Requiere: `producto_id`, `tipo` (`reserva`/`reposicion`), `cantidad > 0`. |
+
+### Variables de Configuración (en `settings.py`)
+
+| Variable | Default | Descripción |
+| :--- | :--- | :--- |
+| `PARTNER_API_URL` | `http://127.0.0.1:8001/api/v1` | URL base de la API del partner (sin trailing slash). |
+| `PARTNER_API_USER` | `admin_sucursal` | Usuario para autenticación con el partner. |
+| `PARTNER_API_PASS` | `admin123` | Contraseña para autenticación con el partner. |
+| `PARTNER_API_TIMEOUT` | `5` (segundos) | Tiempo máximo de espera para conexiones al partner. |
+
 ### Ejemplos de JSON
 
 **1. Login (`POST /api/v1/auth/login/`):**
@@ -34,28 +52,27 @@ Documentación de la **API externa `/api/v1/`** para integración entre sistemas
 }
 ~~~
 
-**2. Registrar operación externa — Request (`POST /api/v1/operaciones/`):**
+**2. Registrar operación externa — Request (`POST /api/v1/integracion/operaciones/`):**
 ~~~json
 {
   "producto_id": 1,
   "tipo": "reserva",
   "cantidad": 2,
-  "sistema_origen": "bodega",
+  "sistema_origen": "musicpro_central",
   "referencia_externa": "ORD-100"
 }
 ~~~
-*(Valores válidos para `tipo`: `"reserva"` descuenta stock; `"reposicion"` suma stock. `referencia_externa` es opcional.)*
+*(Valores válidos para `tipo`: `"reserva"` descuenta stock; `"reposicion"` suma stock. `sistema_origen` por defecto es `"musicpro_central"`.)*
 
 **3. Registrar operación externa — Response (`201 Created`):**
 ~~~json
 {
-  "id": 1,
   "folio": "EXT-20261209-3F47AF98",
   "producto_id": 1,
   "sku": "STR-000000",
   "tipo": "reserva",
   "cantidad": 2,
-  "sistema_origen": "bodega",
+  "sistema_origen": "musicpro_central",
   "referencia_externa": "ORD-100",
   "stock_anterior": 5,
   "stock_actual": 3,
@@ -66,11 +83,12 @@ Documentación de la **API externa `/api/v1/`** para integración entre sistemas
 
 ### Códigos HTTP Clave
 * `200 OK`: Consulta `GET` o login/refresh exitoso.
-* `201 Created`: Operación externa validada y persistida en MySQL.
-* `400 Bad Request`: Datos inválidos o stock insuficiente en una `reserva`.
-* `401 Unauthorized`: Falta el header `Authorization: Bearer <token>` o el token expiró.
+* `201 Created`: Operación externa validada y persistida en MySQL (o creada en el partner).
+* `400 Bad Request`: Datos inválidos, stock insuficiente en una `reserva`, o campos faltantes en POST a `/integracion/operaciones/`.
 * `403 Forbidden`: Token válido, pero el usuario no es staff (`is_staff=False`).
-* `404 Not Found`: Producto con el ID solicitado no existe.
+* `401 Unauthorized`: Falta el header `Authorization: Bearer <token>` o el token expiró.
+* `502 Bad Gateway`: Error del partner (código 4xx devuelto por la API externa).
+* `503 Service Unavailable`: Conexión fallida con el partner o tiempo de espera agotado.
 
 ### Cómo levantar solo el Backend en otro PC
 1. Iniciar MySQL (WampServer / XAMPP) y crear la base de datos `musicpro`.
